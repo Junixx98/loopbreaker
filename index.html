@@ -543,6 +543,9 @@ function reconcSections(){
   if(!S.dayStart||typeof S.dayStart!=='object'||Array.isArray(S.dayStart))S.dayStart={};
   (function(){ var cut=Date.now()-90*864e5; for(var dk in S.dayStart){ if(S.dayStart[dk]<cut)delete S.dayStart[dk]; } })();
   if(!S.routSnap||typeof S.routSnap!=='object'||Array.isArray(S.routSnap))S.routSnap={};
+  if(!S.ghabDone||typeof S.ghabDone!=='object'||Array.isArray(S.ghabDone))S.ghabDone={};
+  if(!S.ghabSnap||typeof S.ghabSnap!=='object'||Array.isArray(S.ghabSnap))S.ghabSnap={};
+  (function(){ var t0=todayStr(); Object.keys(S.ghabDone).forEach(function(dk){ if(/^\d{4}-\d{2}-\d{2}$/.test(dk)&&dk<t0&&!S.ghabSnap[dk]){ var mp={}; (S.goals||[]).forEach(function(g){ if((g.hab||[]).length)mp[g.id]=(g.hab||[]).map(function(h){ return {id:h.id,text:h.text}; }); }); if(Object.keys(mp).length)S.ghabSnap[dk]=mp; } }); })();
   (function(){ var t0=todayStr(); Object.keys(S.done||{}).forEach(function(dk){ if(/^\d{4}-\d{2}-\d{2}$/.test(dk)&&dk<t0&&!S.routSnap[dk]&&S.done[dk]&&Object.keys(S.done[dk]).length&&S.checklist)S.routSnap[dk]=snapItems(); }); })();
   if(S.widgets&&typeof S.widgets==='object'){ Object.keys(S.widgets).forEach(function(tk2){ var wc=S.widgets[tk2]&&S.widgets[tk2].cfg; if(!wc)return; Object.keys(wc).forEach(function(ck){ if(wc[ck]&&wc[ck].fw)delete wc[ck].fw; }); }); }
 
@@ -1127,8 +1130,12 @@ S.sleepDraft={bed:null,wake:null}; save(); renderAll();
     goals:{ b:function(){
       function gDays(d){ try{ return Math.round((new Date(d+'T00:00:00')-new Date(todayStr()+'T00:00:00'))/86400000); }catch(e){ return 0; } }
       function gPct(g){ if(!g.ms||!g.ms.length)return 0; return Math.round(g.ms.filter(function(m){return m.done;}).length/g.ms.length*100); }
+      function ghIts(g,d){ if(d<todayStr()&&S.ghabSnap&&S.ghabSnap[d]&&S.ghabSnap[d][g.id]&&S.ghabSnap[d][g.id].length)return S.ghabSnap[d][g.id]; return g.hab||[]; }
+      function ghp(g,d){ var its=ghIts(g,d); if(!its.length)return 0; var dm=S.ghabDone[d]||{}; var n=its.filter(function(h){return dm[h.id];}).length; return Math.round(n/its.length*100); }
+      function ghm(g,d){ var its=ghIts(g,d); var p=ghp(g,d); return (its.length&&S.dayStart&&S.dayStart[d]&&p<100)?100-p:0; }
+      function ghStreak(hid){ var n=0,d=todayStr(),dm; dm=S.ghabDone[d]||{}; if(!dm[hid])d=addDays(d,-1); for(var i=0;i<366;i++){ dm=S.ghabDone[d]||{}; if(!dm[hid])break; n++; d=addDays(d,-1); } return n; }
       var TL={week:'📅 This week',month:'🗓️ This month',year:'🎆 This year',custom:'🎯 Goal'};
-      var html='<div class="muted" style="font-size:12px;margin-bottom:6px">Set it, date it, break it into milestones — the bar fills as you tick them.</div>'
+      var html='<div class="muted" style="font-size:12px;margin-bottom:6px">Set it, date it, break it into milestones — the bar fills as you tick them. Add 🔁 daily habits you must do every day for the goal.</div>'
         +'<div class="row" style="margin-top:0"><button class="btn" id="goalAdd" style="width:100%">＋ New goal</button></div>';
       if(!S.goals.length)html+='<div class="muted center" style="padding:10px 0">No goals yet. This week? This month? This year? 🎯</div>';
       S.goals.forEach(function(g){
@@ -1144,6 +1151,19 @@ S.sleepDraft={bed:null,wake:null}; save(); renderAll();
             +'<div style="flex:1;font-size:13px;'+(m.done?'text-decoration:line-through;color:var(--muted)':'')+'">'+esc(m.text)+'</div>'
             +'<button class="x" data-glm="'+g.id+'|'+m.id+'">×</button></div>'; }).join('')
           +'<div class="row" style="margin:4px 0 0"><input type="text" data-glmi="'+g.id+'" placeholder="＋ milestone (e.g. save ₱500)" maxlength="80" style="font-size:13px"><button class="btn small" data-glma="'+g.id+'">Add</button></div>'
+          +(function(){ var hb=g.hab||[];
+            if(!hb.length)return '<div class="row" style="margin:6px 0 0"><input type="text" data-glhi="'+g.id+'" placeholder="＋ daily habit — do this every day for the goal" maxlength="80" style="font-size:13px"><button class="btn small" data-glha="'+g.id+'">Add</button></div>';
+            var dm=S.ghabDone[todayStr()]||{}; var hd=hb.filter(function(h){return dm[h.id];}).length;
+            return '<div class="pcsmall" style="margin-top:10px">🔁 DAILY HABITS — DO EVERY DAY · '+hd+'/'+hb.length+' today</div>'
+              +hb.map(function(h){ var on=!!dm[h.id], st=ghStreak(h.id);
+                return '<div class="list-item" style="padding:4px 0"><div class="chk'+(on?' on':'')+'" data-ght="'+g.id+'|'+h.id+'">✓</div>'
+                  +'<div style="flex:1;font-size:13.5px;'+(on?'text-decoration:line-through;color:var(--muted)':'')+'">'+esc(h.text)+'</div>'
+                  +(st>=2?'<span class="streak">🔥'+st+'</span>':'')
+                  +'<button class="x" data-ghd="'+g.id+'|'+h.id+'">×</button></div>'; }).join('')
+              +'<div class="row" style="margin:4px 0 0"><input type="text" data-glhi="'+g.id+'" placeholder="＋ add another daily habit" maxlength="80" style="font-size:13px"><button class="btn small" data-glha="'+g.id+'">Add</button></div>'
+              +'<div class="pcsmall" style="margin-top:6px">Habits progress — last 7 days</div>'
+              +barChart(last7Labels().map(function(x){ return {v:ghp(g,x.d),m:ghm(g,x.d),l:x.l}; }),100);
+          })()
           +'</div>';
       });
       if(S.goals.length){
@@ -1187,6 +1207,13 @@ S.sleepDraft={bed:null,wake:null}; save(); renderAll();
       document.querySelectorAll('[data-glma]').forEach(function(el){ el.onclick=function(){ var inp=document.querySelector('[data-glmi="'+el.dataset.glma+'"]'); var v2=(inp&&inp.value||'').trim(); if(!v2)return uiToast('Type the milestone first 🙂');
         var g=S.goals.find(function(x){return x.id===el.dataset.glma;}); if(!g)return; g.ms=g.ms||[]; g.ms.push({id:uid(),text:v2,done:false}); save(); renderAll(); buzz(); }; });
       document.querySelectorAll('[data-glmi]').forEach(function(inp){ inp.onkeydown=function(e){ if(e&&e.key==='Enter'){ var b2=document.querySelector('[data-glma="'+inp.dataset.glmi+'"]'); if(b2)b2.click(); } }; });
+      document.querySelectorAll('[data-ght]').forEach(function(el){ el.onclick=function(){ var p3=el.dataset.ght.split('|'); var g=S.goals.find(function(x){return x.id===p3[0];}); if(!g)return; var h=(g.hab||[]).find(function(x){return x.id===p3[1];}); if(!h)return;
+        var t=todayStr(); S.ghabDone=S.ghabDone||{}; S.ghabDone[t]=S.ghabDone[t]||{}; S.ghabSnap=S.ghabSnap||{}; S.ghabSnap[t]=S.ghabSnap[t]||{}; if(!S.ghabSnap[t][g.id])S.ghabSnap[t][g.id]=(g.hab||[]).map(function(h2){ return {id:h2.id,text:h2.text}; });
+        S.ghabDone[t][h.id]=!S.ghabDone[t][h.id]; buzz(); save(); renderAll(); }; });
+      document.querySelectorAll('[data-ghd]').forEach(function(el){ el.onclick=function(){ var p3=el.dataset.ghd.split('|'); var g=S.goals.find(function(x){return x.id===p3[0];}); if(!g)return; g.hab=(g.hab||[]).filter(function(x){return x.id!==p3[1];}); save(); renderAll(); }; });
+      document.querySelectorAll('[data-glha]').forEach(function(el){ el.onclick=function(){ var inp=document.querySelector('[data-glhi="'+el.dataset.glha+'"]'); var v2=(inp&&inp.value||'').trim(); if(!v2)return uiToast('Type the daily habit first 🙂');
+        var g=S.goals.find(function(x){return x.id===el.dataset.glha;}); if(!g)return; g.hab=g.hab||[]; g.hab.push({id:uid(),text:v2}); save(); renderAll(); buzz(); }; });
+      document.querySelectorAll('[data-glhi]').forEach(function(inp){ inp.onkeydown=function(e){ if(e&&e.key==='Enter'){ var b2=document.querySelector('[data-glha="'+inp.dataset.glhi+'"]'); if(b2)b2.click(); } }; });
       var grg=document.getElementById('goalRg'); if(grg){ grg.dataset.live='1'; grg.onchange=function(){ S.goalRange=grg.value||'week'; save(); renderAll(); }; }
     }},
     tnote:{ b:function(){
@@ -3749,7 +3776,7 @@ function boot(){
   })();
   try{ lbTimerCatch(); }catch(e){}
   var mark=document.getElementById('integrityMark');
-  if(mark)mark.textContent='\u2713 LB3.6.6 ready';
+  if(mark)mark.textContent='\u2713 LB3.6.7 ready';
   try{ localStorage.setItem('__lbprobe','1'); localStorage.removeItem('__lbprobe'); }catch(e){ setTimeout(function(){ try{ uiToast('⚠️ Storage is blocked in this preview window — nothing will be remembered. Install the app instead.'); }catch(_){}; },1600); }
 }
 try{ boot(); }catch(e){ showFatal(e.message); }
@@ -4163,6 +4190,6 @@ window.LBSYNC={pullNow:pullNow,pushNow:pushNow,cfg:function(){return JSON.parse(
 })();
 </script>
 
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6571d5fdc262673',t:'MTc5NjUxNjMyMQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6571d5fdc262673',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69351ae88a41d2d',t:'MTc5NzE0NzYwOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69351ae88a41d2d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
